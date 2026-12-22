@@ -8,12 +8,33 @@ import {
 let cachedClient = null;
 let cachedConfigKey = null;
 
+function stripQuotes(value) {
+  return (value || "").trim().replace(/^["']+|["']+$/g, "").trim();
+}
+
+function normalizeAccountId(raw) {
+  const cleaned = stripQuotes(raw);
+  if (!cleaned) return "";
+  // If someone pasted the full S3 endpoint URL (e.g.
+  // https://<account_id>.r2.cloudflarestorage.com/<bucket>), extract just the ID.
+  const match = cleaned.match(/^(?:https?:\/\/)?([a-f0-9]+)\.r2\.cloudflarestorage\.com(?:\/.*)?$/i);
+  if (match) return match[1];
+  return cleaned.replace(/^https?:\/\//i, "").split("/")[0].trim();
+}
+
+function normalizePublicUrl(raw) {
+  const cleaned = stripQuotes(raw).replace(/\/+$/, "");
+  if (!cleaned) return "";
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  return `https://${cleaned}`;
+}
+
 function getR2Config() {
-  const accountId = (process.env.R2_ACCOUNT_ID || "").trim();
-  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || "").trim();
-  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
-  const bucket = (process.env.R2_BUCKET_NAME || "").trim();
-  const publicUrl = (process.env.R2_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  const accountId = normalizeAccountId(process.env.R2_ACCOUNT_ID);
+  const accessKeyId = stripQuotes(process.env.R2_ACCESS_KEY_ID);
+  const secretAccessKey = stripQuotes(process.env.R2_SECRET_ACCESS_KEY);
+  const bucket = stripQuotes(process.env.R2_BUCKET_NAME).replace(/^\/+|\/+$/g, "");
+  const publicUrl = normalizePublicUrl(process.env.R2_PUBLIC_URL);
 
   return { accountId, accessKeyId, secretAccessKey, bucket, publicUrl };
 }

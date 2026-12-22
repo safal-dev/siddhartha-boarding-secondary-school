@@ -32,7 +32,7 @@ async function GalleryContent() {
                       <div className="bg-white border border-line p-3 shadow-sm h-full">
                         <div className="relative w-full h-[260px]">
                           <Image
-                            src={`/api/gallery/${img.id}/file`}
+                            src={img.fileUrl || `/api/gallery/${img.id}/file`}
                             alt={img.caption || cat.label}
                             fill
                             unoptimized

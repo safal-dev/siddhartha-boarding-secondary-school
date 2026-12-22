@@ -71,34 +71,37 @@ vercel --prod   # production deploy
 
 Every push to `main` will auto-redeploy.
 
-## Notices CMS setup (required one-time step)
+## Notices, Gallery & Videos CMS setup (Cloudflare R2 — one-time step)
 
 The site has a small CMS at `/admin` where school staff log in and publish
-notices (PDFs or images with a title/description). Visitors see them
-rendered inline on `/notices` — no forced downloads. Because Vercel's
-servers don't have persistent disk storage, uploaded files are stored in
-**Vercel Blob** instead of the local filesystem, and the login session is a
-secure, signed, httpOnly cookie (not a hardcoded user list — just one shared
-staff password).
+notices (PDFs or images), gallery photos, and Student's Voice videos. Because
+Vercel's servers don't have persistent disk storage, uploaded files and JSON
+indexes are stored in **Cloudflare R2** (S3-compatible, 10 GB free storage,
+10M reads/month, \$0 egress — replacing Vercel Blob), and the login session is
+a secure, signed, httpOnly cookie (one shared staff password).
 
-1. In the Vercel dashboard, open this project -> **Storage** tab -> **Create
-   Database** -> **Blob** -> connect it to this project. This automatically
-   adds a `BLOB_READ_WRITE_TOKEN` environment variable — no manual copying
-   needed.
-2. Add one more environment variable yourself: `ADMIN_PASSWORD`, set to a
-   password only school staff should know. This is the CMS login password —
-   anyone who knows it can sign in and publish/delete notices, so keep it
-   private and strong.
-3. Redeploy (or just push a commit) so the new environment variables take
-   effect.
-4. Staff then go to `https://<your-domain>/admin/login` (also linked as
-   "Staff Login" in the site footer), sign in with the password, and manage
-   notices from the dashboard. Sessions last 7 days; use "Log Out" in the
-   CMS header to end one early.
+1. In the **Cloudflare Dashboard**, go to **R2** → **Create bucket** (e.g.
+   `siddhartha-school-media`).
+2. *(Optional, recommended for fastest CDN image loading)* Open the bucket →
+   **Settings** → enable **Public Development URL** (`https://pub-xxxx.r2.dev`)
+   or connect a custom domain.
+3. Go to **R2** → **Manage R2 API Tokens** → **Create API token**:
+   - Permission: **Object Read & Write**
+   - Apply to: your new bucket
+   - Copy **Account ID**, **Access Key ID**, and **Secret Access Key**.
+4. In **Vercel Project Settings → Environment Variables**, add:
+   - `R2_ACCOUNT_ID`
+   - `R2_ACCESS_KEY_ID`
+   - `R2_SECRET_ACCESS_KEY`
+   - `R2_BUCKET_NAME`
+   - `R2_PUBLIC_URL` *(optional — paste the `https://pub-xxxx.r2.dev` URL with no trailing slash)*
+   - `ADMIN_PASSWORD` *(strong password for `/admin/login`)*
+5. Redeploy (or push a commit) so the new environment variables take effect.
+6. Staff go to `https://<your-domain>/admin/login` (linked as "Staff Login" in
+   the footer), sign in, and manage notices, gallery photos, and videos.
 
 For local development, copy `.env.example` to `.env.local` and fill in the
-same two values (pull `BLOB_READ_WRITE_TOKEN` from the Vercel dashboard, or
-run `vercel env pull .env.local` after linking the project with `vercel link`).
+same values.
 
 ## Content & images
 - Shared data (contact info, nav links, academic ladder detail, facilities,

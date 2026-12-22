@@ -1,6 +1,9 @@
-import { list, put } from "@vercel/blob";
+import { r2GetJson, r2PutJson } from "@/lib/r2";
 
 const INDEX_PATH = "videos/index.json";
+const CACHE_TTL_MS = 60_000;
+
+let indexCache = null;
 
 // Accepts any common YouTube URL format (watch, youtu.be, shorts, embed) or
 // a bare 11-char video ID, and returns just the video ID.
@@ -26,38 +29,29 @@ export function extractYouTubeId(input) {
   return null;
 }
 
-async function getIndexBlob() {
-  try {
-    const { blobs } = await list({ prefix: INDEX_PATH, limit: 1 });
-    return blobs.find((b) => b.pathname === INDEX_PATH) || null;
-  } catch {
-    return null;
-  }
+function sortVideos(data) {
+  if (!Array.isArray(data)) return [];
+  return [...data].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function readIndexRaw() {
+  const data = await r2GetJson(INDEX_PATH);
+  return Array.isArray(data) ? data : [];
 }
 
 export async function listVideos() {
-  const indexBlob = await getIndexBlob();
-  if (!indexBlob) return [];
-  try {
-    // Cache-bust the same way as notices/gallery, to avoid a stale CDN read.
-    const bustUrl = `${indexBlob.url}?v=${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const res = await fetch(bustUrl, { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) : [];
-  } catch {
-    return [];
+  const now = Date.now();
+  if (indexCache && now - indexCache.fetchedAt < CACHE_TTL_MS) {
+    return indexCache.data;
   }
+  const data = sortVideos(await readIndexRaw());
+  indexCache = { data, fetchedAt: now };
+  return data;
 }
 
 async function saveIndex(videos) {
-  await put(INDEX_PATH, JSON.stringify(videos, null, 2), {
-    access: "public",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-    cacheControlMaxAge: 0,
-  });
+  await r2PutJson(INDEX_PATH, videos);
+  indexCache = { data: sortVideos(videos), fetchedAt: Date.now() };
 }
 
 export async function addVideo({ title, description, youtubeId }) {
@@ -68,14 +62,14 @@ export async function addVideo({ title, description, youtubeId }) {
     youtubeId,
     createdAt: new Date().toISOString(),
   };
-  const videos = await listVideos();
+  const videos = await readIndexRaw();
   videos.push(video);
   await saveIndex(videos);
   return video;
 }
 
 export async function updateVideo(id, { title, description, youtubeId }) {
-  const videos = await listVideos();
+  const videos = await readIndexRaw();
   const index = videos.findIndex((v) => v.id === id);
   if (index === -1) return null;
 
@@ -91,7 +85,7 @@ export async function updateVideo(id, { title, description, youtubeId }) {
 }
 
 export async function deleteVideo(id) {
-  const videos = await listVideos();
+  const videos = await readIndexRaw();
   const target = videos.find((v) => v.id === id);
   if (!target) return false;
   const remaining = videos.filter((v) => v.id !== id);

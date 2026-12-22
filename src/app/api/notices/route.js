@@ -1,7 +1,9 @@
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/admin-auth";
 import { addNotice, listNotices } from "@/lib/notices-store";
+import { isR2Configured } from "@/lib/r2";
 
 const MAX_SIZE = 15 * 1024 * 1024; // 15MB
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -44,15 +46,17 @@ export async function POST(req) {
   if (file.size > MAX_SIZE) {
     return NextResponse.json({ error: "File is too large (max 15MB)." }, { status: 400 });
   }
-  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {
+  if (!isR2Configured()) {
     return NextResponse.json(
-      { error: "File storage is not configured yet. Enable Vercel Blob storage for this project and redeploy." },
+      { error: "File storage is not configured yet. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET_NAME in your environment variables and redeploy." },
       { status: 500 }
     );
   }
 
   try {
     const notice = await addNotice({ title, description, file });
+    revalidatePath("/");
+    revalidatePath("/notices");
     return NextResponse.json({ notice }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: err.message || "Upload failed." }, { status: 500 });

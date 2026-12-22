@@ -27,7 +27,7 @@ async function GalleryPreview() {
           {latest.map((img) => (
             <div key={img.id} className="relative h-[170px]">
               <Image
-                src={`/api/gallery/${img.id}/file`}
+                src={img.fileUrl || `/api/gallery/${img.id}/file`}
                 alt={img.caption || "Gallery photo"}
                 fill
                 unoptimized

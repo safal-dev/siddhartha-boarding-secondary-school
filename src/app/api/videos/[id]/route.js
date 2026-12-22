@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/admin-auth";
@@ -17,6 +18,7 @@ export async function DELETE(req, { params }) {
   if (!ok) {
     return NextResponse.json({ error: "Video not found." }, { status: 404 });
   }
+  revalidatePath("/student-voice");
   return NextResponse.json({ success: true });
 }
 
@@ -49,6 +51,7 @@ export async function PATCH(req, { params }) {
     if (!updated) {
       return NextResponse.json({ error: "Video not found." }, { status: 404 });
     }
+    revalidatePath("/student-voice");
     return NextResponse.json({ video: updated });
   } catch (err) {
     return NextResponse.json({ error: err.message || "Update failed." }, { status: 500 });

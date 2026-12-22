@@ -255,7 +255,7 @@ function ImageList({ images, onChanged }) {
                     <div className="flex items-center gap-4 px-4 py-3">
                       <div className="relative w-[70px] h-[52px] bg-cream shrink-0 overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={`/api/gallery/${img.id}/file`} alt={img.caption || cat.label} className="w-full h-full object-cover" />
+                        <img src={img.fileUrl || `/api/gallery/${img.id}/file`} alt={img.caption || cat.label} className="w-full h-full object-cover" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-semibold text-navy text-[14px] truncate">{img.caption || "(no caption)"}</div>

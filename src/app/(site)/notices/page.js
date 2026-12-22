@@ -76,10 +76,10 @@ async function NoticesList() {
                 </div>
               </>
             ) : (
-              <a href={`/api/notices/${n.id}/file`} target="_blank" rel="noreferrer" className="block">
+              <a href={n.fileUrl || `/api/notices/${n.id}/file`} target="_blank" rel="noreferrer" className="block">
                 <div className="relative w-full h-[70vh] min-h-[420px] bg-white border border-line">
                   <Image
-                    src={`/api/notices/${n.id}/file`}
+                    src={n.fileUrl || `/api/notices/${n.id}/file`}
                     alt={n.title}
                     fill
                     className="object-contain"

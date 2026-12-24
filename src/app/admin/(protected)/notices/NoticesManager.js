@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { optimizeImageForUpload, parseResponseJson } from "@/lib/upload-helpers";
 
 function NoticeForm({ onUploaded }) {
   const [title, setTitle] = useState("");
@@ -27,9 +28,9 @@ function NoticeForm({ onUploaded }) {
       const fd = new FormData();
       fd.append("title", title);
       fd.append("description", description);
-      fd.append("file", file);
+      fd.append("file", await optimizeImageForUpload(file));
       const res = await fetch("/api/notices", { method: "POST", body: fd });
-      const data = await res.json();
+      const data = await parseResponseJson(res);
       if (!res.ok) {
         throw new Error(data.error || "Upload failed.");
       }
@@ -110,9 +111,9 @@ function EditNoticeForm({ notice, onSaved, onCancel }) {
       const fd = new FormData();
       fd.append("title", title);
       fd.append("description", description);
-      if (file) fd.append("file", file);
+      if (file) fd.append("file", await optimizeImageForUpload(file));
       const res = await fetch(`/api/notices/${notice.id}`, { method: "PATCH", body: fd });
-      const data = await res.json();
+      const data = await parseResponseJson(res);
       if (!res.ok) {
         throw new Error(data.error || "Update failed.");
       }

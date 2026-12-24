@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { optimizeImageForUpload, parseResponseJson } from "@/lib/upload-helpers";
 
 const CATEGORIES = [
   { key: "school", label: "School" },
@@ -15,6 +16,7 @@ function UploadForm({ onUploaded }) {
   const [link, setLink] = useState("");
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -22,33 +24,45 @@ function UploadForm({ onUploaded }) {
     e.preventDefault();
     setError("");
     setSuccess("");
+    setProgress("");
     if (files.length === 0) {
       setError("Please choose one or more image files.");
       return;
     }
     setBusy(true);
+    let uploadedCount = 0;
     try {
-      const fd = new FormData();
-      fd.append("category", category);
-      fd.append("caption", caption);
-      fd.append("link", link);
-      files.forEach((f) => fd.append("file", f));
-      const res = await fetch("/api/gallery", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Upload failed.");
+      for (let i = 0; i < files.length; i++) {
+        setProgress(`Uploading ${i + 1} / ${files.length}…`);
+        const prepared = await optimizeImageForUpload(files[i]);
+        const fd = new FormData();
+        fd.append("category", category);
+        fd.append("caption", caption);
+        fd.append("link", link);
+        fd.append("file", prepared);
+        const res = await fetch("/api/gallery", { method: "POST", body: fd });
+        const data = await parseResponseJson(res);
+        if (!res.ok) {
+          throw new Error(`"${files[i].name}": ${data.error || "Upload failed."}`);
+        }
+        uploadedCount++;
       }
-      const count = data.images?.length || files.length;
-      setSuccess(count === 1 ? "Photo added to gallery." : `${count} photos added to gallery.`);
+      setSuccess(uploadedCount === 1 ? "Photo added to gallery." : `${uploadedCount} photos added to gallery.`);
       setCaption("");
       setLink("");
       setFiles([]);
       e.target.reset();
       onUploaded();
     } catch (err) {
-      setError(err.message);
+      if (uploadedCount > 0) {
+        setError(`${uploadedCount} of ${files.length} uploaded. Failed at ${err.message}`);
+        onUploaded();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
+      setProgress("");
     }
   }
 
@@ -114,7 +128,7 @@ function UploadForm({ onUploaded }) {
       {success && <p className="text-[13.5px] text-green-700 font-semibold">{success}</p>}
 
       <button type="submit" disabled={busy} className="btn-maroon disabled:opacity-50">
-        {busy ? "Uploading…" : files.length > 1 ? `Add ${files.length} Photos to Gallery` : "Add to Gallery"}
+        {busy ? (progress || "Uploading…") : files.length > 1 ? `Add ${files.length} Photos to Gallery` : "Add to Gallery"}
       </button>
     </form>
   );
@@ -137,9 +151,9 @@ function EditImageForm({ image, onCancel, onSaved }) {
       fd.append("category", category);
       fd.append("caption", caption);
       fd.append("link", link);
-      if (file) fd.append("file", file);
+      if (file) fd.append("file", await optimizeImageForUpload(file));
       const res = await fetch(`/api/gallery/${image.id}`, { method: "PATCH", body: fd });
-      const data = await res.json();
+      const data = await parseResponseJson(res);
       if (!res.ok) {
         throw new Error(data.error || "Update failed.");
       }

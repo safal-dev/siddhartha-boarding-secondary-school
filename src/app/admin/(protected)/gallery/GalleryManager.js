@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { optimizeImageForUpload, parseResponseJson } from "@/lib/upload-helpers";
+import { groupFilesIntoBatches, optimizeImageForUpload, parseResponseJson } from "@/lib/upload-helpers";
 
 const CATEGORIES = [
   { key: "school", label: "School" },
@@ -32,20 +32,28 @@ function UploadForm({ onUploaded }) {
     setBusy(true);
     let uploadedCount = 0;
     try {
-      for (let i = 0; i < files.length; i++) {
-        setProgress(`Uploading ${i + 1} / ${files.length}…`);
-        const prepared = await optimizeImageForUpload(files[i]);
+      setProgress(`Preparing ${files.length} photo${files.length > 1 ? "s" : ""}…`);
+      const prepared = await Promise.all(files.map((f) => optimizeImageForUpload(f)));
+      const batches = groupFilesIntoBatches(prepared);
+
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i];
+        setProgress(
+          batches.length === 1
+            ? `Uploading ${batch.length} photo${batch.length > 1 ? "s" : ""}…`
+            : `Uploading batch ${i + 1} / ${batches.length} (${uploadedCount + batch.length}/${files.length})…`
+        );
         const fd = new FormData();
         fd.append("category", category);
         fd.append("caption", caption);
         fd.append("link", link);
-        fd.append("file", prepared);
+        batch.forEach((f) => fd.append("file", f));
         const res = await fetch("/api/gallery", { method: "POST", body: fd });
         const data = await parseResponseJson(res);
         if (!res.ok) {
-          throw new Error(`"${files[i].name}": ${data.error || "Upload failed."}`);
+          throw new Error(data.error || "Upload failed.");
         }
-        uploadedCount++;
+        uploadedCount += data.images?.length || batch.length;
       }
       setSuccess(uploadedCount === 1 ? "Photo added to gallery." : `${uploadedCount} photos added to gallery.`);
       setCaption("");
@@ -55,7 +63,7 @@ function UploadForm({ onUploaded }) {
       onUploaded();
     } catch (err) {
       if (uploadedCount > 0) {
-        setError(`${uploadedCount} of ${files.length} uploaded. Failed at ${err.message}`);
+        setError(`${uploadedCount} of ${files.length} uploaded. Failed: ${err.message}`);
         onUploaded();
       } else {
         setError(err.message);

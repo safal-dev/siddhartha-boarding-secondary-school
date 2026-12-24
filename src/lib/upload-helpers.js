@@ -1,6 +1,8 @@
-const MAX_DIMENSION = 2000;
-const COMPRESS_THRESHOLD_BYTES = 1_200_000; // ~1.2MB (stays well under Vercel's 4.5MB limit)
-const JPEG_QUALITY = 0.84;
+const MAX_DIMENSION = 1600;
+const COMPRESS_THRESHOLD_BYTES = 450_000; // ~450KB (shrinks phone photos to ~150-300KB for fast bulk uploads)
+const JPEG_QUALITY = 0.80;
+export const MAX_BATCH_BYTES = 3_000_000; // 3MB safe ceiling under Vercel's 4.5MB request body cap
+export const MAX_BATCH_FILES = 25;
 
 /**
  * Safely parses a fetch Response as JSON. Falls back to a clear error message
@@ -23,9 +25,9 @@ export async function parseResponseJson(res) {
 }
 
 /**
- * Resizes/compresses large raster images (JPEG/PNG/WEBP) client-side so
- * uploads stay well below Vercel's 4.5MB serverless request body cap and load
- * quickly for visitors. Skips PDFs and GIFs.
+ * Resizes/compresses raster images (JPEG/PNG/WEBP) client-side so bulk uploads
+ * fit in 1-2 fast requests under Vercel's 4.5MB cap and load quickly for visitors.
+ * Skips PDFs and GIFs.
  */
 export async function optimizeImageForUpload(file) {
   if (!file || !file.type?.startsWith("image/") || file.type === "image/gif") {
@@ -73,4 +75,31 @@ export async function optimizeImageForUpload(file) {
     type: "image/jpeg",
     lastModified: Date.now(),
   });
+}
+
+/**
+ * Groups prepared files into size-safe batches so each POST stays comfortably
+ * below Vercel's 4.5MB serverless request body limit while minimizing round-trips.
+ */
+export function groupFilesIntoBatches(files, maxBytes = MAX_BATCH_BYTES, maxFiles = MAX_BATCH_FILES) {
+  const batches = [];
+  let current = [];
+  let currentSize = 0;
+
+  for (const file of files) {
+    const size = file?.size || 0;
+    if (
+      current.length > 0 &&
+      (currentSize + size > maxBytes || current.length >= maxFiles)
+    ) {
+      batches.push(current);
+      current = [];
+      currentSize = 0;
+    }
+    current.push(file);
+    currentSize += size;
+  }
+
+  if (current.length > 0) batches.push(current);
+  return batches;
 }
